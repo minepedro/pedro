@@ -54,9 +54,10 @@ print("--- INICIANDO AUDITORIA DE CX COM IA ---\n")
 # ----------------------------------------------------------------
 # 1. Carregue o 'feedbacks_clientes.csv'.
 # 2. Crie um novo DataFrame (ex: df_problemas) que contenha APENAS:
+df_filtro = df_setup[df_setup['Avaliacao'] == 'Negativa']
+print(df_filtro) 
 #    Status == 'Concluído' E Avaliacao == 'Negativa'
 
-print(f"Encontrados {len(df_problemas)} problemas para analisar.")
 
 # ----------------------------------------------------------------
 # TODO 2: ANÁLISE COM IA (A Mágica)
@@ -66,19 +67,56 @@ print(f"Encontrados {len(df_problemas)} problemas para analisar.")
 # Peça à IA para classificar o texto numa destas categorias: [Logistica, Suporte, Produto].
 # Guarde a resposta da IA na lista 'categorias_ia'.
 
-# categorias_ia = []
-# for comentario in ... :
-#     # Chamar a API aqui...
-#     pass
+categorias_ia = []
+for index, row in df_filtro.iterrows():
+    resposta = cliente_ia.chat.completions.create(
+        model="gpt-4o-mini", 
+        temperature=0.1,
+        messages=[
+             {"role": "system", "content": "classificar o texto numa destas categorias: [Logistica, Suporte, Produto]"},
+             {"role": "user", "content": row['Comentario']}
+        ]
+    )
+    categoria = resposta.choices[0].message.content
+    categorias_ia.append(categoria)
+    print(f"ID_Ticket: {row['ID_Ticket']} - Comentário: {row['Comentario']} - Categoria: {categoria}")
+
+
 
 # ----------------------------------------------------------------
 # TODO 3: ENRIQUECIMENTO E RELATÓRIO FINAL (Pandas)
 # ----------------------------------------------------------------
 # 1. Crie uma nova coluna no seu DataFrame filtrado chamada 'Categoria_Erro'
 #    e atribua a ela a lista 'categorias_ia' que acabou de gerar.
+df_filtro['Categoria_Erro'] = categorias_ia
 # 2. Faça um groupby pela 'Categoria_Erro' e conte quantos problemas cada uma tem.
-
+relatorio = df_filtro.groupby('Categoria_Erro').size()
 # df_problemas['Categoria_Erro'] = categorias_ia
 # relatorio = ...
-# print("\n📊 Relatório de Problemas por Departamento:")
-# print(relatorio)
+
+print("\n📊 Relatório de Problemas por Departamento:")
+print(relatorio)
+
+import matplotlib.pyplot as plt
+
+# Gráfico
+relatorio.plot(kind='bar', color=['#E74C3C', '#3498DB', '#2ECC71'], edgecolor='black')
+plt.title('Problemas por Departamento', fontsize=16, fontweight='bold')
+plt.xlabel('Categoria', fontsize=12)
+plt.ylabel('Quantidade', fontsize=12)
+plt.xticks(rotation=0)
+plt.tight_layout()
+plt.savefig('relatorio.png', dpi=150)
+plt.show()
+
+# Relatório em texto
+print("\n" + "="*50)
+print("       RELATÓRIO EXECUTIVO - CX")
+print("="*50)
+print(f"Total de problemas analisados: {len(df_filtro)}")
+print("\nDistribuição por categoria:")
+for cat, qtd in relatorio.items():
+    pct = (qtd / len(df_filtro)) * 100
+    print(f"  {cat}: {qtd} ocorrências ({pct:.1f}%)")
+print(f"\nCategoria crítica: {relatorio.idxmax()} ({relatorio.max()} casos)")
+print("="*50)
